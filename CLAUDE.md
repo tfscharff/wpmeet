@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Overview
 
-Single-file WordPress plugin (`meet-a-librarian.php`) for Wheaton College's Madeleine Clark Wallace Library. It gives the library a "Meet With a Librarian" directory to replace LibCal Appointments. There is no build step, package manager, or linter config. The PHP file is the whole plugin. To release it, zip the file and upload it through wp-admin (**Plugins → Add New → Upload Plugin**). Targets WP ≥ 5.6 and PHP ≥ 7.2, so avoid newer PHP syntax such as arrow functions (7.4+), union types, `match`, `str_contains`, and trailing commas in function calls.
+Single-file WordPress plugin (`meet-a-librarian.php`) for a college library. It gives the library a "Meet With a Librarian" directory to replace LibCal Appointments. There is no build step, package manager, or linter config. The PHP file is the whole plugin. To release it, zip the file and upload it through wp-admin (**Plugins → Add New → Upload Plugin**). Targets WP ≥ 5.6 and PHP ≥ 7.2, so avoid newer PHP syntax such as arrow functions (7.4+), union types, `match`, `str_contains`, and trailing commas in function calls.
 
 **Tests** (`tests/`, not shipped in the release zip) run offline against in-memory fakes of WordPress and Google Calendar (`tests/wp-stubs.php`). Run them before every release:
 

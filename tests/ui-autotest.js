@@ -18,6 +18,8 @@
   }
   function send() { $("#meetlib-f").dispatchEvent(new Event("submit", { cancelable: true, bubbles: true })); }
   var realFetch = window.fetch;
+  var DOM = window.MEETLIB_FORM.domains[0]; // an email domain the plugin accepts
+  var STU = "student@" + DOM;
 
   try {
     sessionStorage.clear();
@@ -56,15 +58,15 @@
 
     // Outside address.
     fill("someone@gmail.com"); send();
-    ok(calls === 0 && /wheatoncollege\.edu/.test($('[data-err="email"]').textContent), "outside email refused in the browser");
+    ok(calls === 0 && $('[data-err="email"]').textContent.indexOf(DOM) >= 0, "outside email refused in the browser");
 
     // Server refuses.
-    fill("student@wheatoncollege.edu");
+    fill(STU);
     window.fetch = function () { return Promise.resolve(new Response(JSON.stringify({ message: "Too many requests in a short time." }), { status: 429 })); };
     send();
     await until(function () { return $("#meetlib-alert").textContent !== ""; }, "server error shown");
     ok(/Too many requests/.test($("#meetlib-alert").textContent), "server's message is shown");
-    ok(!!$('#meetlib-alert a[href="mailto:librarian1@wheatoncollege.edu"]'), "error offers the librarian's email");
+    ok(!!$('#meetlib-alert a[href="mailto:librarian1@' + DOM + '"]'), "error offers the librarian's email");
     ok(!$('#meetlib-f button[type="submit"]').disabled && !!$("#meetlib-lock"), "form usable again, calendar still locked");
 
     // Network down.
@@ -78,11 +80,11 @@
     window.fetch = function (u, o) { sentBody = o && o.body; return realFetch.apply(this, arguments); };
     send();
     await until(function () { return !$("#meetlib-lock"); }, "calendar unlocks after sending");
-    ok(sentBody && sentBody.get("email") === "student@wheatoncollege.edu" && sentBody.get("librarianSlug") === "example-librarian-one", "form data sent");
+    ok(sentBody && sentBody.get("email") === STU && sentBody.get("librarianSlug") === "example-librarian-one", "form data sent");
     ok(sentBody && sentBody.get("_wpnonce") === null && sentBody.get("meetlib_hp") === "", "no nonce, empty honeypot");
     ok(!$("#meetlib-cal-ctl").hasAttribute("aria-hidden") && !$("#meetlib-cal-ctl").hasAttribute("tabindex"), "calendar reachable after sending");
     ok($("#meetlib-alt").hidden === false, "fallback link shown after sending");
-    ok(/student@wheatoncollege\.edu/.test($("#meetlib-form-body").textContent), "patron is told which email to book with");
+    ok($("#meetlib-form-body").textContent.indexOf(STU) >= 0, "patron is told which email to book with");
     ok(document.activeElement === $("#meetlib-h3"), "focus moves to the calendar heading");
     ok(!!sessionStorage.getItem("meetlib_sent_example-librarian-one"), "sent state remembered");
 
@@ -96,7 +98,7 @@
     ok(!sessionStorage.getItem("meetlib_sent_example-librarian-one"), "remembered state cleared");
 
     // A 200 reply that is not JSON still counts as sent.
-    fill("student@wheatoncollege.edu");
+    fill(STU);
     window.fetch = function () { return Promise.resolve(new Response("<br>PHP Notice: something</br>{\"ok\":true}", { status: 200 })); };
     send();
     await until(function () { return !$("#meetlib-lock"); }, "garbled success reply still unlocks");

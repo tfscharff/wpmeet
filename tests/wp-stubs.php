@@ -4,6 +4,8 @@
 /* ---------------- in-memory WordPress ---------------- */
 
 $GLOBALS['T'] = array();
+/** An email domain the plugin accepts (patron addresses must use one), read from the plugin at run time. */
+function t_dom( $i = 0 ) { $d = meetlib_email_domains(); return $d[ $i ]; }
 function t_reset() {
 	$GLOBALS['T'] = array(
 		'options' => array(), 'transients' => array(), 'posts' => array(), 'meta' => array(), 'next_id' => 100,
@@ -14,10 +16,10 @@ function t_reset() {
 	update_option( 'meetlib_gcal_key', json_encode( array( 'client_email' => 'svc@proj.iam.gserviceaccount.com', 'private_key' => 'x' ) ) );
 	set_transient( 'meetlib_gcal_token_' . md5( 'svc@proj.iam.gserviceaccount.com' ), 'tok', 3600 );
 	update_option( 'meetlib_librarians', array(
-		array( 'name' => 'Example Librarian One', 'pronouns' => '', 'title' => '', 'liaison' => '', 'email' => 'librarian1@wheatoncollege.edu', 'photo' => '', 'profile' => '', 'booking' => 'https://calendar.google.com/calendar/appointments/schedules/AAA' ),
+		array( 'name' => 'Example Librarian One', 'pronouns' => '', 'title' => '', 'liaison' => '', 'email' => 'librarian1@' . t_dom(), 'photo' => '', 'profile' => '', 'booking' => 'https://calendar.google.com/calendar/appointments/schedules/AAA' ),
 		array( 'name' => 'Example Librarian Two', 'pronouns' => '', 'title' => '', 'liaison' => '', 'email' => '', 'photo' => '', 'profile' => '', 'booking' => 'https://calendar.app.google/short' ),
 	) );
-	$GLOBALS['T']['g']['cals']['librarian1@wheatoncollege.edu'] = array( 'role' => 'writer', 'tz' => 'America/New_York', 'events' => array() );
+	$GLOBALS['T']['g']['cals'][ 'librarian1@' . t_dom() ] = array( 'role' => 'writer', 'tz' => 'America/New_York', 'events' => array() );
 }
 
 class WP_Error {
