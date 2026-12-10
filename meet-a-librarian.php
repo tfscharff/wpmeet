@@ -77,7 +77,7 @@ function meetlib_slug( $name ) {
 function meetlib_form_fields() {
 	return array(
 		// Name is not asked: Google's booking form already collects it. Email is kept to match the booking.
-		array( 'key' => 'email',   'label' => 'Your email',                                    'type' => 'email',    'required' => true,  'help' => 'Your wheatoncollege.edu or wheatonma.edu address. Use the same one when you book your time.' ),
+		array( 'key' => 'email',   'label' => 'Your email',                                    'type' => 'email',    'required' => true,  'help' => 'Your ' . implode( ' or ', meetlib_email_domains() ) . ' address. Use the same one when you book your time.' ),
 		array( 'key' => 'help',    'label' => 'How can I help you?',                           'type' => 'textarea', 'required' => true,  'help' => '' ),
 		array( 'key' => 'course',  'label' => 'Is this related to a course? If so, which one?', 'type' => 'text',     'required' => true,  'help' => '' ),
 		array( 'key' => 'due',     'label' => 'If related to a course, when is the assignment due?', 'type' => 'text', 'required' => false, 'help' => '' ),
@@ -473,7 +473,7 @@ function meetlib_handle_request( WP_REST_Request $req ) {
 	}
 	$domain = strtolower( substr( strrchr( $data['email'], '@' ), 1 ) );
 	if ( ! in_array( $domain, meetlib_email_domains(), true ) ) {
-		return new WP_Error( 'meetlib_domain', 'Please use your wheatoncollege.edu or wheatonma.edu email address.', array( 'status' => 400 ) );
+		return new WP_Error( 'meetlib_domain', 'Please use your ' . implode( ' or ', meetlib_email_domains() ) . ' email address.', array( 'status' => 400 ) );
 	}
 	$meeting_field = meetlib_field( 'meeting' );
 	if ( ! $meeting_field || ! in_array( $data['meeting'], $meeting_field['options'], true ) ) {
@@ -1588,7 +1588,7 @@ function meetlib_gcal_page() {
 			. '<li>In the Google Cloud console, create (or pick) a project and enable the <strong>Google Calendar API</strong>.</li>'
 			. '<li>Create a <strong>service account</strong> (no roles needed), open it &rarr; <strong>Keys</strong> &rarr; <strong>Add key</strong> &rarr; <strong>JSON</strong>.</li>'
 			. '<li>Paste the downloaded file\'s contents below and save. This page will then show the address each librarian shares their calendar with.</li>'
-			. '</ol><p>The service account can only see calendars that librarians share with it. If Google will not let a librarian choose &ldquo;Make changes to events&rdquo; for it, the college\'s Google Workspace settings are blocking outside sharing and IT would need to allow it.</p>';
+			. '</ol><p>The service account can only see calendars that librarians share with it. If Google will not let a librarian choose &ldquo;Make changes to events&rdquo; for it, your organization\'s Google Workspace settings are blocking outside sharing and IT would need to allow it.</p>';
 	}
 
 	echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
@@ -1800,7 +1800,7 @@ function meetlib_editor_markup() {
 <div id="meetlib">
   <div class="card pagecard">
     <label for="meetlib-page">Booking page address <span class="muted">(the page that shows the <code>[meet_a_librarian]</code> directory — used in each librarian's widget link)</span></label>
-    <input id="meetlib-page" type="text" placeholder="https://library.wheatoncollege.edu/meet-with-a-librarian/">
+    <input id="meetlib-page" type="text" placeholder="https://library.example.edu/meet-with-a-librarian/">
   </div>
   <div id="meetlib-rows"></div>
   <div class="bar"><button type="button" class="b sec" id="meetlib-add">+ Add a librarian</button></div>

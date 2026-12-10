@@ -37,7 +37,7 @@ Under **Meet With a Librarian → Calendar Integration** (site admins only):
 2. Each librarian shares their Google Calendar with the service-account address shown on that page,
    with **Make changes to events** permission ("see private events as busy" is enough). The email
    in their directory entry must be that calendar's address. If Google will not offer that
-   permission for an outside address, the college's Google Workspace settings are blocking it
+   permission for an outside address, your organization's Google Workspace settings are blocking it
    and IT would need to allow it.
 3. Click **Check each librarian's calendar access** to confirm.
 
@@ -57,7 +57,7 @@ around the same time under a different address.
   email lists such bookings with a link for each. The librarian opens the link, checks the
   details, and presses **Add the answers to this appointment**. Opening the link changes nothing
   by itself, and librarians do not need a WordPress account to use it.
-- To test, use a college address that is not the librarian's own. A librarian's own address is
+- To test, use an address in an allowed email domain that is not the librarian's own. A librarian's own address is
   on every event they own, so it is recognised as a test and emailed without a calendar match.
 
 ## When something isn't working

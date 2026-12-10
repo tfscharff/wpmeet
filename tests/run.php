@@ -40,7 +40,7 @@ function has( $hay, $needle, $what ) { ok( false !== strpos( (string) $hay, $nee
 function lacks( $hay, $needle, $what ) { ok( false === strpos( (string) $hay, $needle ), $what . ' (should not contain "' . $needle . '")' ); }
 function form( $over = array() ) {
 	return new WP_REST_Request( array_merge( array(
-		'librarian' => '0', 'librarianSlug' => 'example-librarian-one', 'email' => 'student@wheatoncollege.edu',
+		'librarian' => '0', 'librarianSlug' => 'example-librarian-one', 'email' => STU,
 		'help' => 'Finding sources', 'course' => 'ENG 101', 'due' => 'Friday', 'meeting' => 'On Zoom',
 	), $over ) );
 }
@@ -56,8 +56,8 @@ function submit( $ago = 0, $over = array() ) {
 function st( $id ) { return get_post_meta( $id, '_meetlib_gcal', true ); }
 function mails() { return $GLOBALS['T']['mails']; }
 function last_mail() { $m = mails(); return $m ? $m[ count( $m ) - 1 ] : array( 'to' => '', 'subject' => '', 'body' => '', 'attach' => array() ); }
-const CAL = 'librarian1@wheatoncollege.edu';
-const STU = 'student@wheatoncollege.edu';
+define( 'CAL', 'librarian1@' . t_dom() );
+define( 'STU', 'student@' . t_dom() );
 $now = time();
 
 /* ---------------- tests ---------------- */
@@ -80,7 +80,7 @@ eq( count( mails() ), 1, '1 a second run sends nothing more' );
 
 // 2. Events that existed before the form are never touched, even with the patron on them.
 t_reset();
-t_event( CAL, 'staffmtg', $now - 9000, array( 'librarian3@wheatoncollege.edu' ) );
+t_event( CAL, 'staffmtg', $now - 9000, array( 'librarian3@' . t_dom() ) );
 t_event( CAL, 'oldmtg', $now - 9000, STU );
 $GLOBALS['T']['g']['cals'][ CAL ]['events']['oldmtg']['updated'] = t_iso( $now - 100 ); // someone RSVPed just now
 $id = submit( 600 );
@@ -91,7 +91,7 @@ eq( t_desc( CAL, 'staffmtg' ), '', '2 staff meeting untouched' );
 
 // 3. A librarian testing with their own address: emailed at once, calendar never searched.
 t_reset();
-t_event( CAL, 'curriculum', $now - 100, array( 'librarian3@wheatoncollege.edu' ) );
+t_event( CAL, 'curriculum', $now - 100, array( 'librarian3@' . t_dom() ) );
 $id = submit( 0, array( 'email' => CAL ) );
 eq( st( $id ), 'self', '3 own-address test is recognised' );
 eq( count( mails() ), 1, '3 own-address test is emailed immediately' );
@@ -481,7 +481,7 @@ eq( meetlib_sanitize( 'not a list' ), array(), '37 a string is no roster' );
 eq( meetlib_sanitize( null ), array(), '37 null is no roster' );
 eq( meetlib_sanitize( 5 ), array(), '37 a number is no roster' );
 $rows = meetlib_sanitize( array(
-	'k1' => array( 'name' => "  <b>Ann</b>\t  Lee ", 'email' => ' ann@wheatoncollege.edu ', 'role' => 'administrator', 'embed' => 'https://evil.example/' ),
+	'k1' => array( 'name' => "  <b>Ann</b>\t  Lee ", 'email' => ' ann@example.edu ', 'role' => 'administrator', 'embed' => 'https://evil.example/' ),
 	'junk', 7, null,
 	array( 'name' => '<br>' ),
 	array( 'title' => 'No name at all' ),
@@ -492,7 +492,7 @@ eq( count( $rows ), 2, '37 rows without a usable name are dropped' );
 eq( array_keys( $rows ), array( 0, 1 ), '37 rows are renumbered' );
 eq( array_keys( $rows[0] ), array( 'name', 'pronouns', 'title', 'liaison', 'email', 'photo', 'profile', 'booking' ), '37 exactly the 8 roster fields, unknown keys dropped' );
 eq( $rows[0]['name'], 'Ann Lee', '37 tags stripped and spaces collapsed in the name' );
-eq( $rows[0]['email'], 'ann@wheatoncollege.edu', '37 email trimmed' );
+eq( $rows[0]['email'], 'ann@example.edu', '37 email trimmed' );
 eq( $rows[0]['booking'], '', '37 missing fields are empty' );
 eq( $rows[1]['name'], '42', '37 a numeric name is kept as text' );
 t_reset();
@@ -527,7 +527,7 @@ $GLOBALS['T_caps'] = array();
 // 39. The public directory (GET /librarians) carries the 8 roster fields plus `embed`, and nothing else.
 t_reset();
 meetlib_save_roster( new WP_REST_Request( array( 'librarians' => array(
-	array( 'name' => 'Ann', 'email' => 'ann@wheatoncollege.edu', 'booking' => 'https://calendar.google.com/calendar/appointments/schedules/AAA', 'notes' => 'private note', 'key' => 'secret' ),
+	array( 'name' => 'Ann', 'email' => 'ann@example.edu', 'booking' => 'https://calendar.google.com/calendar/appointments/schedules/AAA', 'notes' => 'private note', 'key' => 'secret' ),
 ) ) ) );
 $id = submit( 600, array( 'librarianSlug' => 'ann' ) );
 meetlib_attach_key( $id );
@@ -578,9 +578,10 @@ $GLOBALS['T_caps'] = array(); $_POST = array(); $_GET = array();
 
 // 42. Form validation at its edges.
 t_reset();
-ok( ! is_wp_error( meetlib_handle_request( form( array( 'email' => 'Student@WheatonCollege.EDU' ) ) ) ), '42 the email domain is not case-sensitive' );
-ok( ! is_wp_error( meetlib_handle_request( form( array( 'email' => 'x@wheatonma.edu', 'due' => '' ) ) ) ), '42 the second domain is accepted and due is optional' );
-foreach ( array( 'x@evil.wheatoncollege.edu.com', 'x@notwheatoncollege.edu', 'x@sub.wheatoncollege.edu', 'x@wheatoncollege.edu@gmail.com', 'wheatoncollege.edu' ) as $e ) {
+ok( ! is_wp_error( meetlib_handle_request( form( array( 'email' => 'Student@' . strtoupper( t_dom() ) ) ) ) ), '42 the email domain is not case-sensitive' );
+ok( ! is_wp_error( meetlib_handle_request( form( array( 'email' => 'x@' . t_dom( 1 ), 'due' => '' ) ) ) ), '42 the second domain is accepted and due is optional' );
+$d = t_dom();
+foreach ( array( "x@evil.$d.com", "x@not$d", "x@sub.$d", "x@$d@gmail.com", $d ) as $e ) {
 	ok( is_wp_error( meetlib_handle_request( form( array( 'email' => $e ) ) ) ), "42 refuses $e" );
 }
 ok( is_wp_error( meetlib_handle_request( form( array( 'course' => '' ) ) ) ), '42 course is required' );
@@ -597,7 +598,7 @@ t_reset();
 $_SERVER['REMOTE_ADDR'] = '10.0.0.1';
 $blocked = 0;
 for ( $i = 0; $i < 31; $i++ ) {
-	$r = meetlib_handle_request( form( array( 'email' => "s$i@wheatoncollege.edu" ) ) );
+	$r = meetlib_handle_request( form( array( 'email' => "s$i@" . t_dom() ) ) );
 	if ( is_wp_error( $r ) ) { $blocked = $i + 1; break; }
 }
 eq( $blocked, 31, '42 the 31st request from one IP in 10 minutes is refused' );
@@ -742,7 +743,7 @@ eq( meetlib_public_roster(), array(), '50 GET /librarians serves an empty list' 
 eq( meetlib_links_pending(), array(), '50 no short links pending' );
 eq( meetlib_resolve_links(), 0, '50 resolving links with no roster does nothing' );
 eq( meetlib_health(), array(), '50 no health warnings with no roster' );
-$r = meetlib_handle_request( new WP_REST_Request( array( 'librarian' => 0, 'librarianSlug' => 'someone', 'email' => 'student@wheatoncollege.edu', 'help' => 'x' ) ) );
+$r = meetlib_handle_request( new WP_REST_Request( array( 'librarian' => 0, 'librarianSlug' => 'someone', 'email' => STU, 'help' => 'x' ) ) );
 ok( is_wp_error( $r ) && 'meetlib_unavailable' === $r->get_error_code(), '50 a request to a librarian who is not listed is refused cleanly' );
 $page = meetlib_shortcode( array() );
 has( $page, 'id="meetlib-librarians"', '50 the shortcode still renders its mount point with no roster' );
