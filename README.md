@@ -27,6 +27,20 @@ To upgrade, upload the new zip the same way and choose **Replace current with up
 Upgrading never changes the directory, the booking links, the saved Calendar key, or the
 librarians' calendar sharing.
 
+## Form settings
+
+Under **Meet With a Librarian → Form settings** (bottom of the main page):
+
+- **Allowed email domains**: patrons must send the form from an address in one of these
+  domains (for example `example.edu`), one per line or separated by commas. Empty means any
+  email address is accepted.
+- **Urgent contact address**: shown under the calendar for patrons who need an appointment
+  within 24 hours, and used when a librarian has no email in the directory. Empty means no
+  urgent contact is shown, and those requests go to the site administrator's address.
+
+Both start empty, including on a site upgraded from an earlier version. Until they are filled
+in, the main plugin page shows a notice saying which one is missing and what that means.
+
 ## Optional: add answers to the calendar invite
 
 Under **Meet With a Librarian → Calendar Integration** (site admins only):

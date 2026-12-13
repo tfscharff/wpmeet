@@ -756,5 +756,57 @@ eq( meetlib_get()[0]['name'], 'Kept Person', '50 an already-saved roster still w
 update_option( 'meetlib_librarians', 'junk' );
 eq( meetlib_get(), array(), '50 a corrupt saved value falls back to the empty default' );
 
+// 51. Form settings: allowed email domains and the urgent contact address. Both start empty.
+t_reset();
+eq( meetlib_settings_missing(), array(), '51 no settings warning on a configured site' );
+eq( meetlib_email_domains(), array( 'example.edu', 'example.org' ), '51 domains read from the setting' );
+eq( meetlib_urgent_email(), 'library@example.edu', '51 urgent address read from the setting' );
+delete_option( 'meetlib_email_domains' );
+delete_option( 'meetlib_urgent_email' );
+eq( meetlib_email_domains(), array(), '51 no domains by default' );
+eq( meetlib_urgent_email(), '', '51 no urgent address by default' );
+eq( count( meetlib_settings_missing() ), 2, '51 the settings screen warns about both' );
+has( implode( ' ', meetlib_settings_missing() ), 'accepts any email address', '51 the warning says what an empty domain list means' );
+has( implode( ' ', meetlib_settings_missing() ), 'site administrator', '51 the warning says where orphan requests go' );
+eq( meetlib_health(), array(), '51 the missing settings are not repeated on every plugin screen' );
+ok( ! is_wp_error( meetlib_handle_request( form( array( 'email' => 'someone@gmail.com' ) ) ) ), '51 with no domains set any valid address is accepted' );
+ok( is_wp_error( meetlib_handle_request( form( array( 'email' => 'not-an-address' ) ) ) ), '51 an invalid address is still refused' );
+eq( meetlib_field( 'email' )['help'], 'Your email address. Use the same one when you book your time.', '51 the help text names no domain' );
+$page = meetlib_shortcode( array() );
+has( $page, '"domains":[]', '51 the page gets an empty domain list' );
+has( $page, '"urgentEmail":""', '51 the page gets no urgent address' );
+has( meetlib_widget_script(), 'CFG.domains&&CFG.domains.length', '51 the browser skips the domain check when none are set' );
+$r = meetlib_handle_request( form( array( 'librarian' => '1', 'librarianSlug' => 'example-librarian-two', 'email' => 'p@example.net' ) ) );
+ok( ! is_wp_error( $r ), '51 a request for a librarian with no email is accepted' );
+eq( last_mail()['to'], 'webmaster@example.org', '51 with no urgent address it goes to the site admin, not nowhere' );
+has( last_mail()['body'], 'no urgent contact address is set', '51 the email says why' );
+$_SERVER['REMOTE_ADDR'] = '10.0.0.9';
+for ( $i = 0; $i < 31; $i++ ) { $r = meetlib_handle_request( form( array( 'email' => "r$i@example.net" ) ) ); }
+ok( is_wp_error( $r ) && false === strpos( $r->get_error_message(), 'or email' ), '51 the rate-limit message offers no address when none is set' );
+unset( $_SERVER['REMOTE_ADDR'] );
+// Saving the settings.
+t_reset();
+$GLOBALS['T_caps'] = array( 'read', 'edit_posts', 'edit_pages' );
+$save = function ( $post ) {
+	$_POST = $post;
+	try { call_user_func( t_hook( 'admin_post_meetlib_settings_save' ) ); } catch ( Exception $e ) { return $e->getMessage(); }
+	return '';
+};
+$to = $save( array( 'meetlib_email_domains' => " Example.EDU,\n@library.example.org\n\nexample.edu", 'meetlib_urgent_email' => ' help@example.org ' ) );
+eq( get_option( 'meetlib_email_domains' ), array( 'example.edu', 'library.example.org' ), '51 domains saved lower-case, de-duplicated, without a leading @' );
+eq( get_option( 'meetlib_urgent_email' ), 'help@example.org', '51 urgent address saved trimmed' );
+has( $to, 'meetlib_settings=saved', '51 back to the settings screen' );
+$to = $save( array( 'meetlib_email_domains' => 'example.edu, not a domain, http://x.example.org, localhost', 'meetlib_urgent_email' => 'nope' ) );
+eq( get_option( 'meetlib_email_domains' ), array( 'example.edu' ), '51 entries that are not domain names are left out' );
+eq( get_option( 'meetlib_urgent_email' ), 'help@example.org', '51 an invalid urgent address does not replace the saved one' );
+has( $to, 'meetlib_settings=partial', '51 the screen says some entries were left out' );
+$save( array( 'meetlib_email_domains' => '', 'meetlib_urgent_email' => '' ) );
+eq( get_option( 'meetlib_email_domains' ), array(), '51 domains can be cleared' );
+eq( get_option( 'meetlib_urgent_email' ), '', '51 urgent address can be cleared' );
+$GLOBALS['T_caps'] = array( 'read' );
+has( $save( array( 'meetlib_email_domains' => 'evil.example', 'meetlib_urgent_email' => 'x@evil.example' ) ), 'Not allowed', '51 a subscriber cannot change the settings' );
+eq( get_option( 'meetlib_urgent_email' ), '', '51 settings unchanged by a subscriber' );
+$GLOBALS['T_caps'] = array(); $_POST = array();
+
 echo $GLOBALS['fails'] ? "\n{$GLOBALS['fails']} FAILED, {$GLOBALS['passes']} passed\n" : "All {$GLOBALS['passes']} checks passed\n";
 exit( $GLOBALS['fails'] ? 1 : 0 );

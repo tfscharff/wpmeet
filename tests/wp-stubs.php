@@ -4,8 +4,9 @@
 /* ---------------- in-memory WordPress ---------------- */
 
 $GLOBALS['T'] = array();
-/** An email domain the plugin accepts (patron addresses must use one), read from the plugin at run time. */
-function t_dom( $i = 0 ) { $d = meetlib_email_domains(); return $d[ $i ]; }
+/** The allowed email domains t_reset() saves in the plugin's setting, and one of them by index. */
+function t_domains() { return array( 'example.edu', 'example.org' ); }
+function t_dom( $i = 0 ) { $d = t_domains(); return $d[ $i ]; }
 function t_reset() {
 	$GLOBALS['T'] = array(
 		'options' => array(), 'transients' => array(), 'posts' => array(), 'meta' => array(), 'next_id' => 100,
@@ -13,6 +14,10 @@ function t_reset() {
 		'g' => array( 'skew' => 0, 'fail' => 0, 'fail_reason' => 'backendError', 'token' => null, 'patch_fail' => 0, 'cals' => array(), 'calls' => array(), 'redirects' => array() ),
 	);
 	unset( $GLOBALS['meetlib_gcal_skew'] );
+	// The two form settings, as a configured site has them (a fresh install has both empty).
+	update_option( 'meetlib_email_domains', t_domains() );
+	update_option( 'meetlib_urgent_email', 'library@example.edu' );
+	update_option( 'admin_email', 'webmaster@example.org' );
 	update_option( 'meetlib_gcal_key', json_encode( array( 'client_email' => 'svc@proj.iam.gserviceaccount.com', 'private_key' => 'x' ) ) );
 	set_transient( 'meetlib_gcal_token_' . md5( 'svc@proj.iam.gserviceaccount.com' ), 'tok', 3600 );
 	update_option( 'meetlib_librarians', array(
@@ -54,6 +59,11 @@ function register_rest_route( $ns, $route, $args ) {
 function current_user_can( $cap ) { return in_array( $cap, $GLOBALS['T_caps'], true ); }
 if ( ! function_exists( '__return_true' ) ) { function __return_true() { return true; } }
 function wp_die( $msg = '', $code = 0 ) { throw new Exception( 'wp_die: ' . $msg ); }
+/** Redirects end the request in WordPress; here they throw so the test sees where it would go. */
+function wp_safe_redirect( $url ) { throw new Exception( 'redirect: ' . $url ); }
+function check_admin_referer( $action = '' ) { return true; }
+function wp_unslash( $s ) { return is_string( $s ) ? stripslashes( $s ) : $s; }
+function admin_url( $p = '' ) { return 'https://example.edu/wp-admin/' . $p; }
 function add_filter() {}
 function remove_filter() {}
 function add_shortcode() {}
