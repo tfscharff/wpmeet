@@ -19,6 +19,8 @@ define( 'MEETLIB_BACKUP_OPTION', 'meetlib_librarians_backup' );
 define( 'MEETLIB_GCAL_OPTION', 'meetlib_gcal_key' );
 define( 'MEETLIB_GCAL_MARKER', 'Meet With a Librarian request' );
 define( 'MEETLIB_LINKS_OPTION', 'meetlib_links' );
+define( 'MEETLIB_DOMAINS_OPTION', 'meetlib_email_domains' );
+define( 'MEETLIB_URGENT_OPTION', 'meetlib_urgent_email' );
 
 /**
  * Storage upgrades, run once each on init before the CPT is registered.
@@ -77,7 +79,7 @@ function meetlib_slug( $name ) {
 function meetlib_form_fields() {
 	return array(
 		// Name is not asked: Google's booking form already collects it. Email is kept to match the booking.
-		array( 'key' => 'email',   'label' => 'Your email',                                    'type' => 'email',    'required' => true,  'help' => 'Your ' . implode( ' or ', meetlib_email_domains() ) . ' address. Use the same one when you book your time.' ),
+		array( 'key' => 'email',   'label' => 'Your email',                                    'type' => 'email',    'required' => true,  'help' => 'Your ' . ( meetlib_email_domains() ? implode( ' or ', meetlib_email_domains() ) . ' ' : 'email ' ) . 'address. Use the same one when you book your time.' ),
 		array( 'key' => 'help',    'label' => 'How can I help you?',                           'type' => 'textarea', 'required' => true,  'help' => '' ),
 		array( 'key' => 'course',  'label' => 'Is this related to a course? If so, which one?', 'type' => 'text',     'required' => true,  'help' => '' ),
 		array( 'key' => 'due',     'label' => 'If related to a course, when is the assignment due?', 'type' => 'text', 'required' => false, 'help' => '' ),
@@ -98,10 +100,40 @@ function meetlib_field( $key ) {
 	return null;
 }
 
-function meetlib_email_domains() { return array( 'wheatoncollege.edu', 'wheatonma.edu' ); }
+/**
+ * Email domains patrons must use (setting "Allowed email domains"), lower-case. Empty (the default)
+ * means any valid email address is accepted.
+ */
+function meetlib_email_domains() {
+	$d = get_option( MEETLIB_DOMAINS_OPTION );
+	return is_array( $d ) ? meetlib_clean_domains( implode( "\n", array_map( 'strval', $d ) ) )['domains'] : array();
+}
 
-/** Shown under the calendar: where to go when no slot is soon enough. */
-function meetlib_urgent_email() { return 'librarians_research@wheatoncollege.edu'; }
+/**
+ * Setting "Urgent contact address": shown under the calendar for when no slot is soon enough, and
+ * where a request goes when its librarian has no email on file. '' (the default) when not set.
+ */
+function meetlib_urgent_email() {
+	$e = get_option( MEETLIB_URGENT_OPTION );
+	$e = is_string( $e ) ? trim( $e ) : '';
+	return is_email( $e ) ? $e : '';
+}
+
+/** Split a comma- or line-separated list into lower-case domain names; returns { domains, dropped }. */
+function meetlib_clean_domains( $raw ) {
+	$out  = array();
+	$drop = array();
+	foreach ( preg_split( '/[\s,;]+/', strtolower( (string) $raw ) ) as $d ) {
+		$d = trim( ltrim( trim( $d ), '@' ), '.' );
+		if ( '' === $d ) { continue; }
+		if ( strlen( $d ) <= 253 && preg_match( '/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,62}$/', $d ) ) {
+			$out[ $d ] = true;
+		} else {
+			$drop[] = $d;
+		}
+	}
+	return array( 'domains' => array_keys( $out ), 'dropped' => $drop );
+}
 
 /** Allowed attachment types (wp_handle_upload format). The extension list is derived from this. */
 function meetlib_upload_mimes() {
@@ -471,9 +503,10 @@ function meetlib_handle_request( WP_REST_Request $req ) {
 	if ( ! is_email( $data['email'] ) ) {
 		return new WP_Error( 'meetlib_email', 'Please enter a valid email address.', array( 'status' => 400 ) );
 	}
-	$domain = strtolower( substr( strrchr( $data['email'], '@' ), 1 ) );
-	if ( ! in_array( $domain, meetlib_email_domains(), true ) ) {
-		return new WP_Error( 'meetlib_domain', 'Please use your ' . implode( ' or ', meetlib_email_domains() ) . ' email address.', array( 'status' => 400 ) );
+	$domain  = strtolower( substr( strrchr( $data['email'], '@' ), 1 ) );
+	$domains = meetlib_email_domains(); // empty: any valid address
+	if ( $domains && ! in_array( $domain, $domains, true ) ) {
+		return new WP_Error( 'meetlib_domain', 'Please use your ' . implode( ' or ', $domains ) . ' email address.', array( 'status' => 400 ) );
 	}
 	$meeting_field = meetlib_field( 'meeting' );
 	if ( ! $meeting_field || ! in_array( $data['meeting'], $meeting_field['options'], true ) ) {
@@ -492,7 +525,7 @@ function meetlib_handle_request( WP_REST_Request $req ) {
 	// 6. Rate limits. Generous, because a campus can share one address; they only stop floods.
 	$ip = isset( $_SERVER['REMOTE_ADDR'] ) ? (string) $_SERVER['REMOTE_ADDR'] : '';
 	if ( ! meetlib_rate_ok( 'ip|' . $ip, 30, 10 * MINUTE_IN_SECONDS ) || ! meetlib_rate_ok( 'em|' . strtolower( $data['email'] ), 8, HOUR_IN_SECONDS ) ) {
-		return new WP_Error( 'meetlib_rate', 'Too many requests in a short time. Please wait a few minutes and try again, or email ' . meetlib_urgent_email() . '.', array( 'status' => 429 ) );
+		return new WP_Error( 'meetlib_rate', 'Too many requests in a short time. Please wait a few minutes and try again' . ( '' !== meetlib_urgent_email() ? ', or email ' . meetlib_urgent_email() : '' ) . '.', array( 'status' => 429 ) );
 	}
 
 	// 7. Optional attachment. It is held in a private, unguessable folder only until it has been
@@ -621,7 +654,8 @@ add_action( 'before_delete_post', function ( $post_id ) {
  * calendar could not be checked; anything else = no integration, so a booking is expected.
  * The patron's attachment rides along as a real email attachment and is deleted once sent.
  * A failed send is retried by meetlib_sweep (5 attempts; the last 3 without the attachment, in case
- * its size is what the mail server refuses). With no librarian email on file it goes to the shared inbox.
+ * its size is what the mail server refuses). With no librarian email on file it goes to the urgent contact
+ * address, or to the site's admin address when that setting is empty.
  * Returns true when the email has been sent.
  */
 function meetlib_notify( $post_id ) {
@@ -640,8 +674,14 @@ function meetlib_notify( $post_id ) {
 	$to    = $m['calendar'];
 	$intro = array();
 	if ( ! is_email( $to ) ) {
-		$to      = meetlib_urgent_email();
-		$intro[] = 'No email address is on file for ' . $m['librarian'] . ' in the Meet With a Librarian directory, so this request came to the shared inbox. Please pass it on.';
+		$to = meetlib_urgent_email();
+		if ( '' !== $to ) {
+			$intro[] = 'No email address is on file for ' . $m['librarian'] . ' in the Meet With a Librarian directory, so this request came to the shared inbox. Please pass it on.';
+		} else {
+			// No urgent contact address set either: the site's admin address, so the request still reaches someone.
+			$to      = (string) get_option( 'admin_email' );
+			$intro[] = 'No email address is on file for ' . $m['librarian'] . ' in the Meet With a Librarian directory, and no urgent contact address is set, so this request came to the site administrator. Please pass it on.';
+		}
 		$intro[] = '';
 	}
 
@@ -1697,6 +1737,33 @@ add_action( 'admin_post_meetlib_restore', function () {
 	exit;
 } );
 
+/** Save the form settings (allowed email domains, urgent contact address). Bad entries are left out and reported. */
+add_action( 'admin_post_meetlib_settings_save', function () {
+	if ( ! current_user_can( 'edit_pages' ) ) { wp_die( 'Not allowed.', 403 ); }
+	check_admin_referer( 'meetlib_settings_save' );
+	$raw_domains = isset( $_POST['meetlib_email_domains'] ) ? sanitize_textarea_field( wp_unslash( $_POST['meetlib_email_domains'] ) ) : '';
+	$raw_urgent  = isset( $_POST['meetlib_urgent_email'] ) ? trim( sanitize_text_field( wp_unslash( $_POST['meetlib_urgent_email'] ) ) ) : '';
+	$clean       = meetlib_clean_domains( $raw_domains );
+	$urgent      = sanitize_email( $raw_urgent );
+	$partial     = $clean['dropped'] || ( '' !== $raw_urgent && ! is_email( $urgent ) );
+	update_option( MEETLIB_DOMAINS_OPTION, $clean['domains'] );
+	if ( '' === $raw_urgent || is_email( $urgent ) ) { update_option( MEETLIB_URGENT_OPTION, '' === $raw_urgent ? '' : $urgent ); }
+	wp_safe_redirect( add_query_arg( array( 'meetlib_settings' => $partial ? 'partial' : 'saved' ), admin_url( 'admin.php?page=meet-a-librarian' ) ) . '#meetlib-settings' );
+	exit;
+} );
+
+/** What a visitor gets while a form setting is empty. Shown only on the main plugin screen, where the settings are. */
+function meetlib_settings_missing() {
+	$out = array();
+	if ( ! meetlib_email_domains() ) {
+		$out[] = 'Allowed email domains is not set, so the booking form accepts any email address. To accept only your institution\'s addresses, add its domains under Form settings below.';
+	}
+	if ( '' === meetlib_urgent_email() ) {
+		$out[] = 'Urgent contact address is not set, so patrons see no address to write to when no time is soon enough, and requests for a librarian with no email in the directory go to the site administrator\'s address. Add it under Form settings below.';
+	}
+	return $out;
+}
+
 /* ------------------------------------------------------------------ *
  *  Admin editor page
  * ------------------------------------------------------------------ */
@@ -1751,7 +1818,31 @@ function meetlib_admin_page() {
 			: '<div class="notice notice-error"><p>That earlier version could not be restored.</p></div>';
 	}
 
+	$sm = isset( $_GET['meetlib_settings'] ) ? sanitize_key( $_GET['meetlib_settings'] ) : '';
+	if ( 'saved' === $sm ) {
+		echo '<div class="notice notice-success"><p>Form settings saved.</p></div>';
+	} elseif ( 'partial' === $sm ) {
+		echo '<div class="notice notice-warning"><p>Form settings saved, but some entries were left out: anything in Allowed email domains that is not a domain name (such as example.edu), and an Urgent contact address that is not a valid email address. Check the boxes below.</p></div>';
+	}
+	foreach ( meetlib_settings_missing() as $msg ) {
+		echo '<div class="notice notice-warning"><p><strong>Meet With a Librarian:</strong> ' . esc_html( $msg ) . '</p></div>';
+	}
+
 	echo meetlib_editor_markup(); // phpcs:ignore WordPress.Security.EscapeOutput
+
+	// Form settings, saved through admin-post (not the roster REST route, which refuses an empty roster).
+	echo '<h2 id="meetlib-settings" style="margin-top:28px">Form settings</h2>';
+	echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" style="max-width:680px">';
+	echo '<input type="hidden" name="action" value="meetlib_settings_save">';
+	wp_nonce_field( 'meetlib_settings_save' );
+	echo '<p><label for="meetlib-domains"><strong>Allowed email domains</strong></label><br>';
+	echo '<textarea id="meetlib-domains" name="meetlib_email_domains" rows="3" class="large-text code" spellcheck="false" placeholder="example.edu">' . esc_html( implode( "\n", meetlib_email_domains() ) ) . '</textarea></p>';
+	echo '<p class="description">One per line, or separated by commas. Patrons must send the form from an address in one of these domains. Leave empty to accept any email address.</p>';
+	echo '<p><label for="meetlib-urgent"><strong>Urgent contact address</strong></label><br>';
+	echo '<input id="meetlib-urgent" name="meetlib_urgent_email" type="email" class="regular-text" placeholder="library@example.edu" value="' . esc_attr( meetlib_urgent_email() ) . '"></p>';
+	echo '<p class="description">Shown under the calendar for patrons who need an appointment within 24 hours, and in error messages. Requests for a librarian with no email in the directory are sent here. Leave empty to show no urgent contact; those requests then go to the site administrator\'s address.</p>';
+	submit_button( 'Save form settings' );
+	echo '</form>';
 
 	// Earlier versions of the directory (kept on every save), so a mistaken save can be undone.
 	$backups = get_option( MEETLIB_BACKUP_OPTION );
@@ -2298,7 +2389,7 @@ function submitForm(i){
     if(f.required&&!v.trim())fail(f.key,"This field is required.");
     else if(f.key==="email"&&v){
       var dom=(v.split("@")[1]||"").toLowerCase();
-      if(CFG.domains.indexOf(dom)<0)fail(f.key,"Use your "+CFG.domains.join(" or ")+" email.");
+      if(CFG.domains&&CFG.domains.length&&CFG.domains.indexOf(dom)<0)fail(f.key,"Use your "+CFG.domains.join(" or ")+" email.");
     }
     fd.append(f.key,v);
   });
